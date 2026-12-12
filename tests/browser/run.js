@@ -48,6 +48,13 @@ try {
   key("ArrowDown");
   check("down selects", intents.at(-1)?.action?.type === "select" && intents.at(-1).action.item === "b", JSON.stringify(intents));
   key("Tab");
+  const before = intents.length;
+  key("Enter", { isComposing: true });
+  key("Process");
+  key("Enter", { repeat: true });
+  check("no activation while composing or held", intents.length === before, JSON.stringify(intents.slice(before)));
+  key("ArrowDown", { repeat: true });
+  key("ArrowUp", { repeat: true });
   key("Enter");
   check("a choice", intents.at(-1)?.type === "choice" && intents.at(-1).choice === "go", JSON.stringify(intents.at(-1)));
   key("Escape");

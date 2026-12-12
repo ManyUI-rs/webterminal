@@ -113,6 +113,11 @@ class Terminal {
 
   #key(event) {
     const key = decode(event);
+    if (key === null && isComposing(event)) {
+      // Confirming an input method's text: never a key for this screen.
+      event.preventDefault();
+      return;
+    }
     if (!key || !this.#shown) {
       return;
     }
@@ -180,8 +185,24 @@ function colour(span, property, kind, value) {
   }
 }
 
-/** A `KeyboardEvent` as a key of the document controller (MUI-022). */
+/** Whether an input method is composing: its keys are not ours. */
+function isComposing(event) {
+  return event.isComposing || event.keyCode === 229 || event.key === "Process";
+}
+
+/**
+ * A `KeyboardEvent` as a key of the document controller (MUI-022). Keys of
+ * an input method's composition are none, and a held Enter does not
+ * activate again: a key the person did not mean for this screen never
+ * activates (the next screen may be drawn while the key repeats).
+ */
 function decode(event) {
+  if (isComposing(event)) {
+    return null;
+  }
+  if (event.repeat && event.key === "Enter") {
+    return null;
+  }
   if (event.ctrlKey && !event.altKey && !event.metaKey && (event.key === "c" || event.key === "C")) {
     return "interrupt";
   }
