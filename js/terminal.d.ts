@@ -1,0 +1,26 @@
+import type { Event, ManyUI, Refusal } from "./engine.js";
+
+export interface Options {
+  /** The module returned by `init`. */
+  manyui: ManyUI;
+  /** Every event, to check against the document shown and decide on. */
+  onIntent?: (event: Event) => void;
+  /** Escape or Ctrl+C: the person asks to leave the screen. */
+  onOutcome?: (outcome: "cancel" | "interrupt") => void;
+  /** Why a document or a size was refused: nothing is drawn. */
+  onError?: (refusal: Refusal) => void;
+  /** The grid, in cells, when mounted and on every resize. */
+  onSize?: (size: { columns: number; rows: number }) => void;
+}
+
+export interface Terminal {
+  /** Draw a document, for instance each revision; false if refused. */
+  render(document: string | object): boolean;
+  /** Host colours (`#rrggbb`), mapped to the console colours. */
+  theme(accent: string, onAccent: string, warning: string): void;
+  size(): { columns: number; rows: number };
+  /** Remove everything; idempotent. */
+  unmount(): void;
+}
+
+export function mount(element: HTMLElement, options: Options): Terminal;

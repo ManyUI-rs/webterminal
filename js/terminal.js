@@ -1,0 +1,213 @@
+// The ManyUI `webterminal` component: a document drawn by manyui-tui as a
+// grid of console cells in the page (MUI-035). Keys are decoded as the
+// terminal adapter decodes them (MUI-022). It executes nothing, opens no
+// connection and keeps nothing (MUI-032). Styles are in
+// `manyui-webterminal.css`; the 16 VGA colours come from `--manyui-vga-*`.
+
+/**
+ * Mount a terminal in `element`, sized by it. `manyui` is the loaded module
+ * (`init`). `onIntent(event)` receives `manyui-intent/1` events;
+ * `onOutcome("cancel" | "interrupt")` a request to leave the screen;
+ * `onError(refusal)` why a document or a size was refused (a code and IDs,
+ * no text); `onSize({columns, rows})` the grid, when mounted and on every
+ * resize.
+ */
+export function mount(element, options) {
+  return new Terminal(element, options);
+}
+
+class Terminal {
+  #element;
+  #engine;
+  #options;
+  #screen;
+  #probe;
+  #observer;
+  #size = { columns: 0, rows: 0 };
+  #shown = false;
+  #mounted = true;
+
+  constructor(element, { manyui, onIntent, onOutcome, onError, onSize } = {}) {
+    if (!manyui) {
+      throw new Error("manyui-webterminal: mount needs the module returned by init");
+    }
+    this.#element = element;
+    this.#engine = manyui.engine();
+    this.#options = { onIntent, onOutcome, onError, onSize };
+    this.#screen = document.createElement("pre");
+    this.#screen.className = "manyui-terminal";
+    this.#screen.tabIndex = 0;
+    this.#screen.setAttribute("aria-roledescription", "console");
+    // One cell's size, measured in the terminal's font.
+    this.#probe = document.createElement("span");
+    this.#probe.className = "manyui-terminal-probe";
+    this.#probe.setAttribute("aria-hidden", "true");
+    this.#probe.textContent = "M".repeat(10);
+    this.#screen.addEventListener("keydown", (event) => this.#key(event));
+    element.append(this.#screen, this.#probe);
+    this.#observer = new ResizeObserver(() => this.#resized());
+    this.#observer.observe(element);
+    this.#resized();
+  }
+
+  /** The grid, in cells. */
+  size() {
+    return { ...this.#size };
+  }
+
+  /**
+   * Draw a `manyui-document/1` document (a string or an object), for
+   * instance each new revision. A refused document leaves nothing drawn.
+   */
+  render(json) {
+    if (!this.#mounted) {
+      return false;
+    }
+    const text = typeof json === "string" ? json : JSON.stringify(json);
+    const answer = this.#engine.show(text);
+    this.#shown = answer.ok;
+    return this.#paint(answer);
+  }
+
+  /**
+   * Colours from the host, `#rrggbb`, mapped to the console colours as the
+   * terminal adapter maps them.
+   */
+  theme(accent, onAccent, warning) {
+    if (this.#mounted) {
+      this.#paint(this.#engine.call({ op: "theme", accent, on_accent: onAccent, warning }));
+    }
+  }
+
+  /** Remove everything this component added; idempotent. */
+  unmount() {
+    if (!this.#mounted) {
+      return;
+    }
+    this.#mounted = false;
+    this.#observer.disconnect();
+    this.#screen.remove();
+    this.#probe.remove();
+    this.#engine.drop();
+  }
+
+  #resized() {
+    if (!this.#mounted) {
+      return;
+    }
+    const cell = this.#probe.getBoundingClientRect();
+    const box = this.#screen.getBoundingClientRect();
+    const width = cell.width / 10;
+    const columns = width > 0 ? Math.max(1, Math.floor(box.width / width)) : 80;
+    const rows = cell.height > 0 ? Math.max(1, Math.floor(box.height / cell.height)) : 24;
+    if (columns === this.#size.columns && rows === this.#size.rows) {
+      return;
+    }
+    this.#size = { columns, rows };
+    this.#options.onSize?.(this.size());
+    const answer = this.#engine.call({ op: "resize", columns, rows });
+    if (this.#shown) {
+      this.#paint(answer);
+    }
+  }
+
+  #key(event) {
+    const key = decode(event);
+    if (!key || !this.#shown) {
+      return;
+    }
+    event.preventDefault();
+    this.#paint(this.#engine.call({ op: "key", key }));
+  }
+
+  /** Draw an answer's cells; give its event or outcome to the host. */
+  #paint(answer) {
+    if (answer.ok) {
+      this.#screen.replaceChildren(...answer.lines.map(line));
+    } else {
+      // Nothing partial stays drawn (MUI-010, MUI-033).
+      this.#screen.replaceChildren();
+      if (answer.error?.code !== "no-document") {
+        this.#options.onError?.(answer.error);
+      }
+    }
+    if (answer.event) {
+      this.#options.onIntent?.(answer.event);
+    }
+    if (answer.outcome) {
+      this.#options.onOutcome?.(answer.outcome);
+    }
+    return answer.ok;
+  }
+}
+
+/** One line of runs as a block of spans. */
+function line(runs) {
+  const block = document.createElement("div");
+  block.className = "manyui-line";
+  for (const run of runs) {
+    const span = document.createElement("span");
+    span.textContent = run.t;
+    const marks = run.m ?? "";
+    let fg = run.fg ?? null;
+    let bg = run.bg ?? null;
+    if (marks.includes("r")) {
+      // Reversed: the colours swap, the defaults included.
+      [fg, bg] = [bg ?? "default-bg", fg ?? "default-fg"];
+    }
+    colour(span, "color", "fg", fg);
+    colour(span, "background-color", "bg", bg);
+    if (marks.includes("b")) span.classList.add("manyui-bold");
+    if (marks.includes("d")) span.classList.add("manyui-dim");
+    if (marks.includes("i")) span.classList.add("manyui-italic");
+    if (marks.includes("u")) span.classList.add("manyui-underlined");
+    block.append(span);
+  }
+  return block;
+}
+
+function colour(span, property, kind, value) {
+  if (value === null || typeof value === "number") {
+    // The default, or an indexed colour, which the console profile never
+    // uses: drawn in the default.
+    return;
+  }
+  if (value.startsWith("#")) {
+    // Through the CSSOM, which a strict style-src allows (MUI-036).
+    span.style.setProperty(property, value);
+  } else {
+    span.classList.add(`manyui-${kind}-${value}`);
+  }
+}
+
+/** A `KeyboardEvent` as a key of the document controller (MUI-022). */
+function decode(event) {
+  if (event.ctrlKey && !event.altKey && !event.metaKey && (event.key === "c" || event.key === "C")) {
+    return "interrupt";
+  }
+  if (event.key === "Tab" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    return event.shiftKey ? "previous_zone" : "next_zone";
+  }
+  if (event.ctrlKey || event.altKey || event.metaKey) {
+    return null;
+  }
+  if (event.key.length === 1) {
+    return { " ": "page_down", b: "page_up", j: "line_down", k: "line_up", g: "top", G: "bottom", s: "sort_next", S: "sort_reverse" }[event.key] ?? null;
+  }
+  if (event.shiftKey) {
+    return null;
+  }
+  return {
+    ArrowUp: "previous",
+    ArrowDown: "next",
+    ArrowLeft: "left",
+    ArrowRight: "right",
+    Backspace: "back",
+    PageUp: "page_up",
+    PageDown: "page_down",
+    Home: "top",
+    End: "bottom",
+    Enter: "activate",
+    Escape: "cancel",
+  }[event.key] ?? null;
+}

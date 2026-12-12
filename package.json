@@ -1,0 +1,23 @@
+{
+  "name": "manyui-webterminal",
+  "version": "0.1.0",
+  "description": "ManyUI documents as console cells in a web page (MUI-035)",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./js/engine.d.ts",
+      "default": "./js/engine.js"
+    },
+    "./terminal": {
+      "types": "./js/terminal.d.ts",
+      "default": "./js/terminal.js"
+    },
+    "./manyui-webterminal.css": "./js/manyui-webterminal.css"
+  },
+  "scripts": {
+    "build": "cargo build --release --target wasm32-unknown-unknown",
+    "test": "node --test tests/*.test.mjs"
+  }
+}
