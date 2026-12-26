@@ -92,6 +92,7 @@ try {
   check("drawn again", screen.children.length > 0);
 
   check("refused document", !terminal.render({ ...doc(2), root: { type: "slot", id: "k" } }) && errors.at(-1).code === "on-screen-only" && screen.children.length === 0);
+
   // Text entries (MUI-048): typed text goes out as edits, never echoed.
   const form = (revision, name) => ({
     version: "manyui-document/1", screen_id: "form", title: "Settings", revision,
@@ -161,6 +162,18 @@ try {
   for (const c of "Zq9secret") key(c);
   check("a secret's characters reach no event", intents.length === sent && !JSON.stringify(intents).includes("Zq9"), JSON.stringify(intents.slice(sent)));
   check("nor the screen", !screen.textContent.includes("Zq9"));
+
+  // A fixed grid, whatever the element's size.
+  terminal.grid({ columns: 40, rows: 12 });
+  const fixed = [...screen.querySelectorAll(".manyui-line")].map((line) => [...line.textContent].length);
+  check("a fixed grid", terminal.size().columns === 40 && terminal.size().rows === 12 && fixed.length === 12 && fixed.every((n) => n === 40), JSON.stringify(fixed));
+  host.style.width = "300px";
+  await frame();
+  await frame();
+  check("which the element's size does not change", terminal.size().columns === 40);
+  terminal.grid(null);
+  await frame();
+  check("then the element's size again", terminal.size().columns < 40 && terminal.size().columns > 0, JSON.stringify(terminal.size()));
 
   terminal.unmount();
   terminal.unmount();

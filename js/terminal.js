@@ -23,7 +23,8 @@
  * `onOutcome("cancel" | "interrupt")` a request to leave the screen;
  * `onError(refusal)` why a document or a size was refused (a code and IDs,
  * no text); `onSize({columns, rows})` the grid, when mounted and on every
- * resize.
+ * resize. `grid: {columns, rows}` fixes the grid instead of following the
+ * element's size (see `grid()`).
  */
 export function mount(element, options) {
   return new Terminal(element, options);
@@ -37,18 +38,21 @@ class Terminal {
   #probe;
   #observer;
   #size = { columns: 0, rows: 0 };
+  /** A fixed grid, or null to follow the element's size. */
+  #fixed = null;
   /** The focused text entry's widget ID: typed text goes to it. */
   #entry = null;
   #shown = false;
   #mounted = true;
 
-  constructor(element, { manyui, onIntent, onOutcome, onError, onSize } = {}) {
+  constructor(element, { manyui, onIntent, onOutcome, onError, onSize, grid } = {}) {
     if (!manyui) {
       throw new Error("manyui-webterminal: mount needs the module returned by init");
     }
     this.#element = element;
     this.#engine = manyui.engine();
     this.#options = { onIntent, onOutcome, onError, onSize };
+    this.#fixed = grid ? checkedGrid(grid) : null;
     this.#screen = document.createElement("pre");
     this.#screen.className = "manyui-terminal";
     this.#screen.tabIndex = 0;
@@ -68,6 +72,25 @@ class Terminal {
   /** The grid, in cells. */
   size() {
     return { ...this.#size };
+  }
+
+  /**
+   * Fix the grid at `{columns, rows}`, the screen drawn at that many cells
+   * of the terminal's font whatever the element's size (the element then
+   * scrolls or clips as the host styles it), or follow the element's size
+   * again with `null`.
+   */
+  grid(size) {
+    if (!this.#mounted) {
+      return;
+    }
+    this.#fixed = size === null ? null : checkedGrid(size);
+    if (this.#fixed === null) {
+      this.#screen.style.removeProperty("width");
+      this.#screen.style.removeProperty("height");
+    }
+    this.#size = { columns: 0, rows: 0 };
+    this.#resized();
   }
 
   /** The widget ID of the text entry typed text goes to, or null. */
@@ -116,10 +139,25 @@ class Terminal {
       return;
     }
     const cell = this.#probe.getBoundingClientRect();
-    const box = this.#screen.getBoundingClientRect();
     const width = cell.width / 10;
-    const columns = width > 0 ? Math.max(1, Math.floor(box.width / width)) : 80;
-    const rows = cell.height > 0 ? Math.max(1, Math.floor(box.height / cell.height)) : 24;
+    let columns;
+    let rows;
+    if (this.#fixed) {
+      ({ columns, rows } = this.#fixed);
+      if (width > 0 && cell.height > 0) {
+        // Through the CSSOM, which a strict style-src allows (MUI-036).
+        this.#screen.style.setProperty("width", `${Math.ceil(columns * width)}px`);
+        this.#screen.style.setProperty("height", `${Math.ceil(rows * cell.height)}px`);
+      }
+    } else {
+      const box = this.#screen.getBoundingClientRect();
+      if (this.#size.columns > 0 && (box.width === 0 || box.height === 0)) {
+        // Not laid out, for instance in a hidden tab: the grid stays.
+        return;
+      }
+      columns = width > 0 ? Math.max(1, Math.floor(box.width / width)) : 80;
+      rows = cell.height > 0 ? Math.max(1, Math.floor(box.height / cell.height)) : 24;
+    }
     if (columns === this.#size.columns && rows === this.#size.rows) {
       return;
     }
@@ -206,6 +244,14 @@ function colour(span, property, kind, value) {
   } else {
     span.classList.add(`manyui-${kind}-${value}`);
   }
+}
+
+/** A grid asked for, checked: whole cells, within the engine's bound. */
+function checkedGrid({ columns, rows }) {
+  if (!Number.isInteger(columns) || !Number.isInteger(rows) || columns < 1 || rows < 1 || columns > 65535 || rows > 65535) {
+    throw new Error("manyui-webterminal: a grid is whole columns and rows, from 1 to 65535");
+  }
+  return { columns, rows };
 }
 
 /** Whether an input method is composing: its keys are not ours. */

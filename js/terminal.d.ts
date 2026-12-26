@@ -3,6 +3,12 @@
 
 import type { Event, ManyUI, Refusal } from "./engine.js";
 
+/** A grid, in cells. */
+export interface Grid {
+  columns: number;
+  rows: number;
+}
+
 export interface Options {
   /** The module returned by `init`. */
   manyui: ManyUI;
@@ -17,7 +23,9 @@ export interface Options {
   /** Why a document or a size was refused: nothing is drawn. */
   onError?: (refusal: Refusal) => void;
   /** The grid, in cells, when mounted and on every resize. */
-  onSize?: (size: { columns: number; rows: number }) => void;
+  onSize?: (size: Grid) => void;
+  /** A fixed grid instead of the element's size (see `Terminal.grid`). */
+  grid?: Grid;
 }
 
 export interface Terminal {
@@ -25,7 +33,9 @@ export interface Terminal {
   render(document: string | object): boolean;
   /** Host colours (`#rrggbb`), mapped to the console colours. */
   theme(accent: string, onAccent: string, warning: string): void;
-  size(): { columns: number; rows: number };
+  size(): Grid;
+  /** Fix the grid, whatever the element's size, or follow it with null. */
+  grid(size: Grid | null): void;
   /** The text entry typed text goes to, or null. */
   focusedEntry(): string | null;
   /** Remove everything; idempotent. */
