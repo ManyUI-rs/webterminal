@@ -177,6 +177,7 @@ impl Engine {
     /// in flight (MUI-048): once every one is answered, a key held
     /// meanwhile (Enter, Back) is given, on the value the person now sees,
     /// and its event comes with this answer.
+    pub fn show(&mut self, json: &str) -> Value {
         let document = match manyui_json::decode(json) {
             Ok(document) => document,
             Err(error) => {
