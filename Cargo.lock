@@ -171,17 +171,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "manyui-cli"
+version = "0.1.0"
+source = "git+https://github.com/ManyUI-rs/manyui-rs.git?rev=e0798cd3a236f9cae20b713a65850faeabaac010#e0798cd3a236f9cae20b713a65850faeabaac010"
+dependencies = [
+ "manyui-core",
+ "unicode-bidi",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "manyui-core"
 version = "0.1.0"
-source = "git+https://github.com/ManyUI-rs/manyui-rs.git?rev=8b55bd00c157ab8a304f2010467552812d670cec#8b55bd00c157ab8a304f2010467552812d670cec"
+source = "git+https://github.com/ManyUI-rs/manyui-rs.git?rev=e0798cd3a236f9cae20b713a65850faeabaac010#e0798cd3a236f9cae20b713a65850faeabaac010"
 dependencies = [
+ "unicode-bidi",
+ "unicode-segmentation",
  "zeroize",
 ]
 
 [[package]]
 name = "manyui-json"
 version = "0.1.0"
-source = "git+https://github.com/ManyUI-rs/manyui-rs.git?rev=8b55bd00c157ab8a304f2010467552812d670cec#8b55bd00c157ab8a304f2010467552812d670cec"
+source = "git+https://github.com/ManyUI-rs/manyui-rs.git?rev=e0798cd3a236f9cae20b713a65850faeabaac010#e0798cd3a236f9cae20b713a65850faeabaac010"
 dependencies = [
  "manyui-core",
  "serde",
@@ -191,8 +203,9 @@ dependencies = [
 [[package]]
 name = "manyui-tui"
 version = "0.1.0"
-source = "git+https://github.com/ManyUI-rs/manyui-rs.git?rev=8b55bd00c157ab8a304f2010467552812d670cec#8b55bd00c157ab8a304f2010467552812d670cec"
+source = "git+https://github.com/ManyUI-rs/manyui-rs.git?rev=e0798cd3a236f9cae20b713a65850faeabaac010#e0798cd3a236f9cae20b713a65850faeabaac010"
 dependencies = [
+ "manyui-cli",
  "manyui-core",
  "ratatui",
  "unicode-segmentation",
@@ -372,6 +385,12 @@ dependencies = [
  "quote",
  "unicode-ident",
 ]
+
+[[package]]
+name = "unicode-bidi"
+version = "0.3.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c1cb5db39152898a79168971543b1cb5020dff7fe43c8dc468b0885f5e29df5"
 
 [[package]]
 name = "unicode-ident"

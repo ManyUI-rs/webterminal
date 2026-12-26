@@ -1,4 +1,7 @@
-/* The ManyUI `webterminal` component: console cells (MUI-023, MUI-035).
+/* SPDX-FileCopyrightText: 2026 ManyUI-rs contributors
+   SPDX-License-Identifier: MIT
+
+   The ManyUI `webterminal` component: console cells (MUI-023, MUI-035).
    The 16 VGA colours are custom properties a host may override; the
    defaults are the Linux console's. */
 .manyui-terminal,

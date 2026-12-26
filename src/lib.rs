@@ -4,9 +4,19 @@
 //! document controller, the same keys, the same drawing. It executes
 //! nothing; the page draws the cells and every event goes to the host as
 //! `manyui-intent/1`.
-use manyui_core::{Document, Labels};
+//!
+//! Text entries (MUI-048): while one has the focus, the page sends what is
+//! typed as edits, and the engine answers each one, checked against the
+//! document shown, as an `entry` event for the host, which applies it to
+//! its own value and answers with a new revision of the screen. Secret
+//! entries (MUI-047) take no edit here: the document controller never
+//! focuses one, so their characters never leave the page's keyboard.
+use manyui_core::{CaretMove, Document, Labels, TextEdit, Widget};
 use manyui_json::{encode_event, Event, JsonError};
-use manyui_tui::{DocumentController, DocumentKey, Outcome, Presentation, RenderError, Theme};
+use manyui_tui::{
+    DocumentController, DocumentKey, MissingGlyphs, Outcome, Presentation, RenderError,
+    StaleScreen, Theme,
+};
 use ratatui::{
     backend::TestBackend,
     buffer::Buffer,
@@ -21,6 +31,18 @@ mod abi;
 
 /// The largest grid drawn, so that a page cannot ask for unbounded memory.
 pub const MAX_CELLS: u32 = 1 << 20;
+
+/// What the console profile does with text its font cannot draw (UT-14,
+/// UT-14b), chosen explicitly: `Replace`, as `manyui-tui` does by default.
+///
+/// The cells are the terminal adapter's (MUI-035), so they hold only what
+/// the Linux console font draws, which a browser draws too: a character
+/// outside it is one visible `?`, and a right-to-left run one placeholder
+/// such as `[Arabic, 12]` (UT-32). This view is never the last interface
+/// of a destructive confirmation, which is what `Escape` (`<U+7167>`) is
+/// for, and a page can always show the `web` view too, so it neither
+/// escapes nor refuses: it draws what the TUI draws by default.
+pub const MISSING_GLYPHS: MissingGlyphs = MissingGlyphs::Replace;
 
 /// One component's document, controller and grid.
 pub struct Engine {
@@ -48,6 +70,11 @@ impl Default for Engine {
 enum Request {
     /// An abstract key of the document controller (MUI-022).
     Key { key: String },
+    /// An edit of the focused text entry (MUI-048), as `manyui-intent/1`
+    /// writes it: `{"insert": "a"}`, `"backspace"`, `"delete"` or
+    /// `{"caret": "left"}`. Nothing happens unless a text entry has the
+    /// focus (the answer's `focused_entry`).
+    Edit { edit: EditRequest },
     /// The grid the page has room for, in cells.
     Resize { columns: u16, rows: u16 },
     /// Colours from the host (`#rrggbb`), mapped to the console colours.
@@ -62,6 +89,43 @@ enum Request {
     Clear,
 }
 
+/// An edit, in the notation of `manyui-intent/1`'s `edit`.
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum EditRequest {
+    Insert(String),
+    Backspace,
+    Delete,
+    Caret(CaretRequest),
+}
+
+/// A caret move by grapheme cluster; a terminal has no pointer, so no
+/// position.
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum CaretRequest {
+    Left,
+    Right,
+    Home,
+    End,
+}
+
+impl From<EditRequest> for TextEdit {
+    fn from(edit: EditRequest) -> Self {
+        match edit {
+            EditRequest::Insert(text) => TextEdit::Insert(text),
+            EditRequest::Backspace => TextEdit::Backspace,
+            EditRequest::Delete => TextEdit::Delete,
+            EditRequest::Caret(motion) => TextEdit::Caret(match motion {
+                CaretRequest::Left => CaretMove::Left,
+                CaretRequest::Right => CaretMove::Right,
+                CaretRequest::Home => CaretMove::Home,
+                CaretRequest::End => CaretMove::End,
+            }),
+        }
+    }
+}
+
 fn error_json(error: &JsonError) -> Value {
     let mut value = json!({ "code": error.code() });
     if let Some(widget) = error.widget_id() {
@@ -69,6 +133,9 @@ fn error_json(error: &JsonError) -> Value {
     }
     if let Some(item) = error.item_id() {
         value["item"] = json!(item);
+    }
+    if let Some(name) = error.trait_name() {
+        value["trait"] = json!(name);
     }
     if let Some((line, column)) = error.position() {
         value["line"] = json!(line);
@@ -91,6 +158,9 @@ fn render_code(error: &RenderError) -> &'static str {
         RenderError::GraphemeTooWide => "grapheme-too-wide",
         RenderError::StaleScreen => "stale-screen",
         RenderError::OnScreenOnly => "on-screen-only",
+        RenderError::UnsupportedOnScreenText => "unsupported-on-screen-text",
+        RenderError::UnsupportedWidget => "unsupported-widget",
+        RenderError::MissingGlyph => "missing-glyph",
         _ => "render",
     }
 }
@@ -102,6 +172,11 @@ impl Engine {
 
     /// Show a `manyui-document/1` document and draw it. A refused document
     /// drops the previous one too: nothing stays drawn (MUI-033).
+    ///
+    /// A new revision of the screen shown is the host's answer to the edits
+    /// in flight (MUI-048): once every one is answered, a key held
+    /// meanwhile (Enter, Back) is given, on the value the person now sees,
+    /// and its event comes with this answer.
     pub fn show(&mut self, json: &str) -> Value {
         let document = match manyui_json::decode(json) {
             Ok(document) => document,
@@ -125,7 +200,18 @@ impl Engine {
             self.controller = Some(DocumentController::new(&document));
         }
         self.document = Some(document);
-        self.answer(None, None)
+        let answer = self.answer(None, None);
+        if !same || answer["ok"] != json!(true) {
+            return answer;
+        }
+        let (Some(document), Some(controller)) = (&self.document, &mut self.controller) else {
+            return answer;
+        };
+        if controller.held_key().is_none() {
+            return answer;
+        }
+        let released = controller.release(document);
+        self.outcome(released)
     }
 
     /// Handle a request in JSON; see [`Request`]. The answer holds the
@@ -157,23 +243,35 @@ impl Engine {
                 self.answer(None, None)
             }
             Request::Draw => self.answer(None, None),
-            Request::Key { key } => {
-                let Some(key) = document_key(&key) else {
-                    return refused("unknown-key");
-                };
-                let (Some(document), Some(controller)) = (&self.document, &mut self.controller)
-                else {
-                    return refused("no-document");
-                };
-                match controller.handle(document, key) {
-                    Ok(Outcome::Select(select)) => self.answer(Some(Event::Choice(select)), None),
-                    Ok(Outcome::Intent(intent)) => self.answer(Some(Event::Item(intent)), None),
-                    Ok(Outcome::Cancel) => self.answer(None, Some("cancel")),
-                    Ok(Outcome::Interrupt) => self.answer(None, Some("interrupt")),
-                    Ok(_) => self.answer(None, None),
-                    Err(_) => refused("stale-screen"),
-                }
-            }
+            Request::Key { key } => match document_key(&key) {
+                Some(key) => self.key(key),
+                None => refused("unknown-key"),
+            },
+            Request::Edit { edit } => self.key(DocumentKey::Edit(edit.into())),
+        }
+    }
+
+    /// Give a key to the document controller, and draw.
+    fn key(&mut self, key: DocumentKey) -> Value {
+        let (Some(document), Some(controller)) = (&self.document, &mut self.controller) else {
+            return refused("no-document");
+        };
+        let outcome = controller.handle(document, key);
+        self.outcome(outcome)
+    }
+
+    /// Draw, with the event or outcome a key gave.
+    fn outcome(&mut self, outcome: Result<Outcome, StaleScreen>) -> Value {
+        match outcome {
+            Ok(Outcome::Select(select)) => self.answer(Some(Event::Choice(select)), None),
+            Ok(Outcome::Intent(intent)) => self.answer(Some(Event::Item(intent)), None),
+            // Checked by the controller against the document shown: an
+            // enabled text entry, never a secret entry (MUI-047, MUI-048).
+            Ok(Outcome::Entry(intent)) => self.answer(Some(Event::Entry(intent)), None),
+            Ok(Outcome::Cancel) => self.answer(None, Some("cancel")),
+            Ok(Outcome::Interrupt) => self.answer(None, Some("interrupt")),
+            Ok(_) => self.answer(None, None),
+            Err(_) => refused("stale-screen"),
         }
     }
 
@@ -194,7 +292,10 @@ impl Engine {
         };
         let mut terminal =
             Terminal::new(TestBackend::new(self.columns, self.rows)).expect("an in-memory backend");
-        let presentation = Presentation::console(Labels::english(), self.theme);
+        let presentation = Presentation {
+            missing_glyphs: MISSING_GLYPHS,
+            ..Presentation::console(Labels::english(), self.theme)
+        };
         let mut result = Ok(());
         terminal
             .draw(|frame| {
@@ -204,12 +305,27 @@ impl Engine {
             })
             .expect("an in-memory backend");
         let mut answer = match result {
-            Ok(()) => json!({
-                "ok": true,
-                "columns": self.columns,
-                "rows": self.rows,
-                "lines": lines(terminal.backend().buffer()),
-            }),
+            Ok(()) => {
+                let mut answer = json!({
+                    "ok": true,
+                    "columns": self.columns,
+                    "rows": self.rows,
+                    "lines": lines(terminal.backend().buffer()),
+                });
+                // Typed text goes to this entry: the page sends edits.
+                if let Some(entry) = controller
+                    .focused_entry()
+                    .filter(|entry| editable(document, entry))
+                {
+                    answer["focused_entry"] = json!(entry);
+                }
+                // Enter or Back, held until the host answers the edits in
+                // flight (MUI-048).
+                if controller.held_key().is_some() {
+                    answer["held"] = json!(true);
+                }
+                answer
+            }
             // Nothing partial is shown (MUI-010); the event still goes out.
             Err(error) => json!({
                 "ok": false,
@@ -225,6 +341,23 @@ impl Engine {
         }
         answer
     }
+}
+
+/// Whether `id` is an enabled text entry of `document`, body or footer: the
+/// one the controller draws focused (MUI-048).
+fn editable(document: &Document, id: &str) -> bool {
+    document
+        .entries()
+        .into_iter()
+        .chain(document.footer_entries())
+        .any(|entry| match entry.widget {
+            Widget::TextEntry {
+                id: entry_id,
+                enabled: true,
+                ..
+            } => entry_id == id,
+            _ => false,
+        })
 }
 
 /// Key names the page sends, decoded from `KeyboardEvent` as the terminal

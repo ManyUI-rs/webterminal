@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 ManyUI-rs contributors
+// SPDX-License-Identifier: MIT
+//
 // Headless Chromium driven over the DevTools protocol, and a static server
 // with a strict CSP (MUI-036), for the browser tests; no dependency.
 import { createServer } from "node:http";
@@ -89,8 +92,15 @@ export async function run(binary, url, expression) {
       socket.close();
     }
   } finally {
-    browser.kill();
-    await rm(profile, { recursive: true, force: true });
+    // Wait for the browser to exit before removing its profile, which it
+    // may still be writing; retry, since a full Chromium writes more there
+    // than chrome-headless-shell.
+    if (browser.exitCode === null && browser.signalCode === null) {
+      const gone = new Promise((resolve) => browser.once("exit", resolve));
+      browser.kill();
+      await gone;
+    }
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }
 
