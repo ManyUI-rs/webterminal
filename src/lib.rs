@@ -6,7 +6,9 @@
 //! `manyui-intent/1`.
 use manyui_core::{Document, Labels};
 use manyui_json::{encode_event, Event, JsonError};
-use manyui_tui::{DocumentController, DocumentKey, Outcome, Presentation, RenderError, Theme};
+use manyui_tui::{
+    DocumentController, DocumentKey, MissingGlyphs, Outcome, Presentation, RenderError, Theme,
+};
 use ratatui::{
     backend::TestBackend,
     buffer::Buffer,
@@ -21,6 +23,18 @@ mod abi;
 
 /// The largest grid drawn, so that a page cannot ask for unbounded memory.
 pub const MAX_CELLS: u32 = 1 << 20;
+
+/// What the console profile does with text its font cannot draw (UT-14,
+/// UT-14b), chosen explicitly: `Replace`, as `manyui-tui` does by default.
+///
+/// The cells are the terminal adapter's (MUI-035), so they hold only what
+/// the Linux console font draws, which a browser draws too: a character
+/// outside it is one visible `?`, and a right-to-left run one placeholder
+/// such as `[Arabic, 12]` (UT-32). This view is never the last interface
+/// of a destructive confirmation, which is what `Escape` (`<U+7167>`) is
+/// for, and a page can always show the `web` view too, so it neither
+/// escapes nor refuses: it draws what the TUI draws by default.
+pub const MISSING_GLYPHS: MissingGlyphs = MissingGlyphs::Replace;
 
 /// One component's document, controller and grid.
 pub struct Engine {
@@ -70,6 +84,9 @@ fn error_json(error: &JsonError) -> Value {
     if let Some(item) = error.item_id() {
         value["item"] = json!(item);
     }
+    if let Some(name) = error.trait_name() {
+        value["trait"] = json!(name);
+    }
     if let Some((line, column)) = error.position() {
         value["line"] = json!(line);
         value["column"] = json!(column);
@@ -91,6 +108,9 @@ fn render_code(error: &RenderError) -> &'static str {
         RenderError::GraphemeTooWide => "grapheme-too-wide",
         RenderError::StaleScreen => "stale-screen",
         RenderError::OnScreenOnly => "on-screen-only",
+        RenderError::UnsupportedOnScreenText => "unsupported-on-screen-text",
+        RenderError::UnsupportedWidget => "unsupported-widget",
+        RenderError::MissingGlyph => "missing-glyph",
         _ => "render",
     }
 }
@@ -194,7 +214,10 @@ impl Engine {
         };
         let mut terminal =
             Terminal::new(TestBackend::new(self.columns, self.rows)).expect("an in-memory backend");
-        let presentation = Presentation::console(Labels::english(), self.theme);
+        let presentation = Presentation {
+            missing_glyphs: MISSING_GLYPHS,
+            ..Presentation::console(Labels::english(), self.theme)
+        };
         let mut result = Ok(());
         terminal
             .draw(|frame| {

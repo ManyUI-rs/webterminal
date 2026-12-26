@@ -147,3 +147,24 @@ fn refusals_draw_nothing() {
     let answer = engine.show(r#"{"version":"manyui-document/1","screen_id":"s","title":"T","root":{"type":"slot","id":"key"}}"#);
     assert_eq!(answer["error"]["code"], json!("on-screen-only"));
 }
+
+#[test]
+fn characters_the_console_font_lacks_are_replaced() {
+    let mut engine = Engine::new();
+    let document = json!({
+        "version": "manyui-document/1", "screen_id": "s", "title": "Names",
+        "root": {"type": "group", "id": "g", "label": "", "children": [
+            {"type": "text", "id": "cjk", "text": "Disk \u{7167}"},
+            {"type": "text", "id": "rtl", "text": "\u{645}\u{631}\u{62D}\u{628}\u{627}"},
+            {"type": "choice", "id": "ok", "label": "OK", "enabled": true}
+        ]}
+    })
+    .to_string();
+    let answer = engine.show(&document);
+    assert_eq!(answer["ok"], json!(true), "{answer}");
+    let screen = text(&answer).join("\n");
+    assert!(screen.contains("Disk ?"), "{screen}");
+    assert!(!screen.contains('\u{7167}'), "{screen}");
+    assert!(screen.contains("[Arabic, 5]"), "{screen}");
+    assert_eq!(MISSING_GLYPHS, MissingGlyphs::Replace);
+}
