@@ -173,7 +173,7 @@ dependencies = [
 [[package]]
 name = "manyui-cli"
 version = "0.1.0"
-source = "git+https://github.com/ManyUI-rs/manyui-rs.git?rev=e0798cd3a236f9cae20b713a65850faeabaac010#e0798cd3a236f9cae20b713a65850faeabaac010"
+source = "git+https://github.com/ManyUI-rs/manyui-rs.git?rev=410082d792d380fa9970acaf5a9871ddd04496d2#410082d792d380fa9970acaf5a9871ddd04496d2"
 dependencies = [
  "manyui-core",
  "unicode-bidi",
@@ -183,7 +183,7 @@ dependencies = [
 [[package]]
 name = "manyui-core"
 version = "0.1.0"
-source = "git+https://github.com/ManyUI-rs/manyui-rs.git?rev=e0798cd3a236f9cae20b713a65850faeabaac010#e0798cd3a236f9cae20b713a65850faeabaac010"
+source = "git+https://github.com/ManyUI-rs/manyui-rs.git?rev=410082d792d380fa9970acaf5a9871ddd04496d2#410082d792d380fa9970acaf5a9871ddd04496d2"
 dependencies = [
  "unicode-bidi",
  "unicode-segmentation",
@@ -193,7 +193,7 @@ dependencies = [
 [[package]]
 name = "manyui-json"
 version = "0.1.0"
-source = "git+https://github.com/ManyUI-rs/manyui-rs.git?rev=e0798cd3a236f9cae20b713a65850faeabaac010#e0798cd3a236f9cae20b713a65850faeabaac010"
+source = "git+https://github.com/ManyUI-rs/manyui-rs.git?rev=410082d792d380fa9970acaf5a9871ddd04496d2#410082d792d380fa9970acaf5a9871ddd04496d2"
 dependencies = [
  "manyui-core",
  "serde",
@@ -203,7 +203,7 @@ dependencies = [
 [[package]]
 name = "manyui-tui"
 version = "0.1.0"
-source = "git+https://github.com/ManyUI-rs/manyui-rs.git?rev=e0798cd3a236f9cae20b713a65850faeabaac010#e0798cd3a236f9cae20b713a65850faeabaac010"
+source = "git+https://github.com/ManyUI-rs/manyui-rs.git?rev=410082d792d380fa9970acaf5a9871ddd04496d2#410082d792d380fa9970acaf5a9871ddd04496d2"
 dependencies = [
  "manyui-cli",
  "manyui-core",

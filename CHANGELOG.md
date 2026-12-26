@@ -10,6 +10,7 @@
 
 ### Changed
 
+- manyui-core, manyui-json and manyui-tui pinned at manyui-rs main `410082d` (from `e0798cd`), the revision of the playground's page engine: a right-to-left document is mirrored on the console as in `manyui-tui` (UT-20). Assisted-by: AI.
 - manyui-core, manyui-json and manyui-tui pinned at manyui-rs `e0798cd` (from `8b55bd0`), the revision of the playground and manyui-raster. Text the console font cannot draw is replaced, explicitly (`MissingGlyphs::Replace`, UT-14, UT-32): `?`, or `[Arabic, 12]` for a right-to-left run. The new render errors have codes (`missing-glyph`, `unsupported-widget`, `unsupported-on-screen-text`), and a refusal may name an instrument `trait`. Assisted-by: AI.
 - A hidden element keeps the grid instead of shrinking it to one cell. Assisted-by: AI.
 - REUSE headers on the page code, the stylesheet and the tests. Assisted-by: AI.

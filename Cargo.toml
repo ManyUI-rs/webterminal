@@ -13,9 +13,9 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 # Pinned by revision (MUI-036); MIT.
-manyui-core = { git = "https://github.com/ManyUI-rs/manyui-rs.git", rev = "e0798cd3a236f9cae20b713a65850faeabaac010" }
-manyui-json = { git = "https://github.com/ManyUI-rs/manyui-rs.git", rev = "e0798cd3a236f9cae20b713a65850faeabaac010" }
-manyui-tui = { git = "https://github.com/ManyUI-rs/manyui-rs.git", rev = "e0798cd3a236f9cae20b713a65850faeabaac010" }
+manyui-core = { git = "https://github.com/ManyUI-rs/manyui-rs.git", rev = "410082d792d380fa9970acaf5a9871ddd04496d2" }
+manyui-json = { git = "https://github.com/ManyUI-rs/manyui-rs.git", rev = "410082d792d380fa9970acaf5a9871ddd04496d2" }
+manyui-tui = { git = "https://github.com/ManyUI-rs/manyui-rs.git", rev = "410082d792d380fa9970acaf5a9871ddd04496d2" }
 # The same Ratatui as manyui-tui, no backend: cells go to the page (MIT).
 ratatui = { version = "0.29", default-features = false }
 # MIT OR Apache-2.0.
