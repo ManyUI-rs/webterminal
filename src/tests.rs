@@ -187,7 +187,10 @@ fn edits_of_a_text_entry_are_entry_events() {
     assert_eq!(answer["event"], entry(json!("backspace")));
     let answer = call(&mut engine, json!({"op": "edit", "edit": "delete"}));
     assert_eq!(answer["event"], entry(json!("delete")));
-    let answer = call(&mut engine, json!({"op": "edit", "edit": {"caret": "home"}}));
+    let answer = call(
+        &mut engine,
+        json!({"op": "edit", "edit": {"caret": "home"}}),
+    );
     assert_eq!(answer["event"], entry(json!({"caret": "home"})));
     // The arrows, Home and End move the caret in an entry.
     let answer = call(&mut engine, json!({"op": "key", "key": "left"}));
@@ -195,11 +198,17 @@ fn edits_of_a_text_entry_are_entry_events() {
     let answer = call(&mut engine, json!({"op": "key", "key": "bottom"}));
     assert_eq!(answer["event"], entry(json!({"caret": "end"})));
     // A control is no text: refused by the controller, no event.
-    let answer = call(&mut engine, json!({"op": "edit", "edit": {"insert": "\u{7}"}}));
+    let answer = call(
+        &mut engine,
+        json!({"op": "edit", "edit": {"insert": "\u{7}"}}),
+    );
     assert_eq!(answer["ok"], json!(true));
     assert!(answer.get("event").is_none(), "{answer}");
     // An edit shape the engine does not know is refused.
-    let answer = call(&mut engine, json!({"op": "edit", "edit": {"caret": {"to": 1}}}));
+    let answer = call(
+        &mut engine,
+        json!({"op": "edit", "edit": {"caret": {"to": 1}}}),
+    );
     assert_eq!(answer["error"]["code"], json!("request"));
     // Out of the entry, to the choices: an edit does nothing.
     call(&mut engine, json!({"op": "key", "key": "next_zone"}));
