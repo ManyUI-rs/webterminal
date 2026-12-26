@@ -6,7 +6,11 @@ import type { Event, ManyUI, Refusal } from "./engine.js";
 export interface Options {
   /** The module returned by `init`. */
   manyui: ManyUI;
-  /** Every event, to check against the document shown and decide on. */
+  /**
+   * Every event, to check against the document shown and decide on; an
+   * `entry` event is an edit of a text entry, which the host applies to its
+   * own value and answers with a new revision of the screen (`render`).
+   */
   onIntent?: (event: Event) => void;
   /** Escape or Ctrl+C: the person asks to leave the screen. */
   onOutcome?: (outcome: "cancel" | "interrupt") => void;
@@ -22,6 +26,8 @@ export interface Terminal {
   /** Host colours (`#rrggbb`), mapped to the console colours. */
   theme(accent: string, onAccent: string, warning: string): void;
   size(): { columns: number; rows: number };
+  /** The text entry typed text goes to, or null. */
+  focusedEntry(): string | null;
   /** Remove everything; idempotent. */
   unmount(): void;
 }

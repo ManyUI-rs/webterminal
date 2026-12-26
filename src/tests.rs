@@ -148,6 +148,112 @@ fn refusals_draw_nothing() {
     assert_eq!(answer["error"]["code"], json!("on-screen-only"));
 }
 
+fn form(revision: u64, name: &str) -> String {
+    json!({
+        "version": "manyui-document/1", "screen_id": "form", "title": "Settings",
+        "revision": revision,
+        "root": {"type": "group", "id": "g", "label": "", "children": [
+            {"type": "text_entry", "id": "name", "label": "Device name", "value": name,
+             "caret": name.chars().count(), "max_length": 63, "enabled": true},
+            {"type": "choice", "id": "save", "label": "Save", "enabled": true},
+            {"type": "choice", "id": "back", "label": "Back", "enabled": true}
+        ]}
+    })
+    .to_string()
+}
+
+fn call(engine: &mut Engine, request: Value) -> Value {
+    engine.call(&request.to_string())
+}
+
+#[test]
+fn edits_of_a_text_entry_are_entry_events() {
+    let mut engine = Engine::new();
+    let answer = engine.show(&form(1, "node-a"));
+    assert_eq!(answer["ok"], json!(true), "{answer}");
+    assert_eq!(answer["focused_entry"], json!("name"));
+    assert!(text(&answer).iter().any(|line| line.contains("node-a")));
+    let entry = |edit: Value| {
+        json!({"type": "entry", "version": "manyui-intent/1", "screen_id": "form",
+               "revision": 1, "widget": "name", "edit": edit})
+    };
+    // Typed text, as the browser resolved it, a letter that would scroll
+    // elsewhere included.
+    let answer = call(&mut engine, json!({"op": "edit", "edit": {"insert": "é"}}));
+    assert_eq!(answer["event"], entry(json!({"insert": "é"})), "{answer}");
+    let answer = call(&mut engine, json!({"op": "edit", "edit": {"insert": "j"}}));
+    assert_eq!(answer["event"], entry(json!({"insert": "j"})));
+    let answer = call(&mut engine, json!({"op": "edit", "edit": "backspace"}));
+    assert_eq!(answer["event"], entry(json!("backspace")));
+    let answer = call(&mut engine, json!({"op": "edit", "edit": "delete"}));
+    assert_eq!(answer["event"], entry(json!("delete")));
+    let answer = call(&mut engine, json!({"op": "edit", "edit": {"caret": "home"}}));
+    assert_eq!(answer["event"], entry(json!({"caret": "home"})));
+    // The arrows, Home and End move the caret in an entry.
+    let answer = call(&mut engine, json!({"op": "key", "key": "left"}));
+    assert_eq!(answer["event"], entry(json!({"caret": "left"})));
+    let answer = call(&mut engine, json!({"op": "key", "key": "bottom"}));
+    assert_eq!(answer["event"], entry(json!({"caret": "end"})));
+    // A control is no text: refused by the controller, no event.
+    let answer = call(&mut engine, json!({"op": "edit", "edit": {"insert": "\u{7}"}}));
+    assert_eq!(answer["ok"], json!(true));
+    assert!(answer.get("event").is_none(), "{answer}");
+    // An edit shape the engine does not know is refused.
+    let answer = call(&mut engine, json!({"op": "edit", "edit": {"caret": {"to": 1}}}));
+    assert_eq!(answer["error"]["code"], json!("request"));
+    // Out of the entry, to the choices: an edit does nothing.
+    call(&mut engine, json!({"op": "key", "key": "next_zone"}));
+    let answer = call(&mut engine, json!({"op": "edit", "edit": {"insert": "x"}}));
+    assert!(answer.get("event").is_none(), "{answer}");
+    assert!(answer.get("focused_entry").is_none(), "{answer}");
+}
+
+#[test]
+fn enter_waits_for_the_answer_to_an_edit() {
+    let mut engine = Engine::new();
+    engine.show(&form(1, "node-a"));
+    let answer = call(&mut engine, json!({"op": "edit", "edit": {"insert": "x"}}));
+    assert_eq!(answer["event"]["type"], json!("entry"));
+    // Enter while the edit is in flight: held, nothing chosen yet.
+    let answer = call(&mut engine, json!({"op": "key", "key": "activate"}));
+    assert!(answer.get("event").is_none(), "{answer}");
+    assert_eq!(answer["held"], json!(true));
+    // The host's answer, a new revision: Enter acts on the value seen.
+    let answer = engine.show(&form(2, "node-ax"));
+    assert_eq!(answer["ok"], json!(true), "{answer}");
+    assert!(answer.get("held").is_none(), "{answer}");
+    assert_eq!(
+        answer["event"],
+        json!({"type": "choice", "version": "manyui-intent/1", "screen_id": "form", "choice": "save"})
+    );
+    assert!(text(&answer).iter().any(|line| line.contains("node-ax")));
+}
+
+#[test]
+fn a_secret_entry_takes_no_edit() {
+    let mut engine = Engine::new();
+    let document = json!({
+        "version": "manyui-document/1", "screen_id": "unlock", "title": "Unlock", "revision": 1,
+        "root": {"type": "group", "id": "g", "label": "", "children": [
+            {"type": "secret_entry", "id": "password", "label": "Password", "length": 0, "cursor": true},
+            {"type": "choice", "id": "unlock", "label": "Unlock", "enabled": true}
+        ]}
+    })
+    .to_string();
+    let answer = engine.show(&document);
+    assert_eq!(answer["ok"], json!(true), "{answer}");
+    assert!(answer.get("focused_entry").is_none(), "{answer}");
+    for request in [
+        json!({"op": "edit", "edit": {"insert": "Zq9"}}),
+        json!({"op": "key", "key": "next_zone"}),
+        json!({"op": "edit", "edit": {"insert": "Zq9"}}),
+    ] {
+        let answer = call(&mut engine, request);
+        assert!(answer.get("event").is_none(), "{answer}");
+        assert!(!answer.to_string().contains("Zq9"), "{answer}");
+    }
+}
+
 #[test]
 fn characters_the_console_font_lacks_are_replaced() {
     let mut engine = Engine::new();

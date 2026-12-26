@@ -6,10 +6,20 @@
 // terminal adapter decodes them (MUI-022). It executes nothing, opens no
 // connection and keeps nothing (MUI-032). Styles are in
 // `manyui-webterminal.css`; the 16 VGA colours come from `--manyui-vga-*`.
+//
+// Text entries (MUI-048): while one has the focus, what the person types
+// goes to the engine as edits, which come back as `entry` events for the
+// host, as the TUI's DocumentController::decode_key gives them: a
+// character as the browser resolved it (dead keys included; an input
+// method's composition is not taken, as in a terminal), Backspace, Delete,
+// and the arrows, Home and End for the caret. The value drawn is always
+// the host's, from the document: a key is never echoed. Secret entries
+// (MUI-047) take no key here, so their characters never leave the page.
 
 /**
- * Mount a terminal in `element`, sized by it. `manyui` is the loaded module
- * (`init`). `onIntent(event)` receives `manyui-intent/1` events;
+ * Mount a terminal in `element`, sized by it, or at a fixed grid.
+ * `manyui` is the loaded module (`init`). `onIntent(event)` receives
+ * `manyui-intent/1` events, edits of text entries included;
  * `onOutcome("cancel" | "interrupt")` a request to leave the screen;
  * `onError(refusal)` why a document or a size was refused (a code and IDs,
  * no text); `onSize({columns, rows})` the grid, when mounted and on every
@@ -27,6 +37,8 @@ class Terminal {
   #probe;
   #observer;
   #size = { columns: 0, rows: 0 };
+  /** The focused text entry's widget ID: typed text goes to it. */
+  #entry = null;
   #shown = false;
   #mounted = true;
 
@@ -56,6 +68,11 @@ class Terminal {
   /** The grid, in cells. */
   size() {
     return { ...this.#size };
+  }
+
+  /** The widget ID of the text entry typed text goes to, or null. */
+  focusedEntry() {
+    return this.#entry;
   }
 
   /**
@@ -115,21 +132,24 @@ class Terminal {
   }
 
   #key(event) {
-    const key = decode(event);
-    if (key === null && isComposing(event)) {
+    if (isComposing(event)) {
       // Confirming an input method's text: never a key for this screen.
       event.preventDefault();
       return;
     }
-    if (!key || !this.#shown) {
+    const edit = this.#entry !== null ? decodeEdit(event) : null;
+    const key = edit === null ? decode(event) : null;
+    if ((!edit && !key) || !this.#shown) {
       return;
     }
     event.preventDefault();
-    this.#paint(this.#engine.call({ op: "key", key }));
+    this.#paint(this.#engine.call(edit ? { op: "edit", edit } : { op: "key", key }));
   }
 
   /** Draw an answer's cells; give its event or outcome to the host. */
   #paint(answer) {
+    this.#entry = answer.ok ? (answer.focused_entry ?? null) : null;
+    this.#screen.dataset.entry = String(this.#entry !== null);
     if (answer.ok) {
       this.#screen.replaceChildren(...answer.lines.map(line));
     } else {
@@ -191,6 +211,30 @@ function colour(span, property, kind, value) {
 /** Whether an input method is composing: its keys are not ours. */
 function isComposing(event) {
   return event.isComposing || event.keyCode === 229 || event.key === "Process";
+}
+
+/**
+ * A `KeyboardEvent` as an edit of the focused text entry (MUI-048), in
+ * `manyui-intent/1`'s notation, or null for a key that is not one, which
+ * `decode` then reads (Enter, Escape, Tab, Ctrl+C, the arrows, Home and
+ * End, which the engine turns into caret moves). One character without a
+ * modifier but Shift, or typed with AltGr, inserts, Space and the letters
+ * that scroll elsewhere included; Backspace and Delete remove a grapheme
+ * cluster.
+ */
+function decodeEdit(event) {
+  const altGraph = event.getModifierState?.("AltGraph") ?? false;
+  if (event.metaKey || ((event.ctrlKey || event.altKey) && !altGraph)) {
+    return null;
+  }
+  if (Array.from(event.key).length === 1) {
+    // A control is never text; the engine refuses one anyway.
+    return /\p{Cc}/u.test(event.key) ? null : { insert: event.key };
+  }
+  if (event.shiftKey || altGraph) {
+    return null;
+  }
+  return { Backspace: "backspace", Delete: "delete" }[event.key] ?? null;
 }
 
 /**
