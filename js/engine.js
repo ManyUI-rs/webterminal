@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 ManyUI-rs contributors
+// SPDX-License-Identifier: MIT
+//
 // The engine of the ManyUI `webterminal` adapter in WebAssembly: documents
 // drawn by manyui-tui as console cells (MUI-035). This file
 // only carries JSON to and from the module; it has no dependency, opens no

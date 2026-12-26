@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 ManyUI-rs contributors
+// SPDX-License-Identifier: MIT
+//
 // Run after `cargo build --release --target wasm32-unknown-unknown`.
 import { test } from "node:test";
 import assert from "node:assert/strict";

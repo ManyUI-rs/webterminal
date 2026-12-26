@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 ManyUI-rs contributors
+// SPDX-License-Identifier: MIT
+//
 // Headless Chromium driven over the DevTools protocol, and a static server
 // with a strict CSP (MUI-036), for the browser tests; no dependency.
 import { createServer } from "node:http";

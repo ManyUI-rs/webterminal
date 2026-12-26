@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 ManyUI-rs contributors
+// SPDX-License-Identifier: MIT
+//
 // The ManyUI `webterminal` component: a document drawn by manyui-tui as a
 // grid of console cells in the page (MUI-035). Keys are decoded as the
 // terminal adapter decodes them (MUI-022). It executes nothing, opens no

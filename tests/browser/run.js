@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 ManyUI-rs contributors
+// SPDX-License-Identifier: MIT
+//
 // Runs in the page; writes `{passed, failed: [...]}` into #result.
 import { init } from "/js/engine.js";
 import { mount } from "/js/terminal.js";

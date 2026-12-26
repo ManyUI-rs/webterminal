@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 ManyUI-rs contributors
+// SPDX-License-Identifier: MIT
+//
 // Runs tests/browser in headless Chromium driven over the DevTools
 // protocol, served by node with a strict CSP (MUI-036); no dependency.
 // Needs the release .wasm and a Chromium headless shell:
